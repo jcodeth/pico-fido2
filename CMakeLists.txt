@@ -1,69 +1,83 @@
- #
- # This file is part of the Pico FIDO2 distribution (https://github.com/polhenarejos/pico-fido2).
- # Copyright (c) 2025 Pol Henarejos.
- #
- # This program is free software: you can redistribute it and/or modify
- # it under the terms of the GNU General Public License as published by
- # the Free Software Foundation, version 3.
- #
- # This program is distributed in the hope that it will be useful, but
- # WITHOUT ANY WARRANTY; without even the implied warranty of
- # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
- # General Public License for more details.
- #
- # You should have received a copy of the GNU General Public License
- # along with this program. If not, see <http://www.gnu.org/licenses/>.
- #
+#
+# This file is part of the Pico FIDO2 distribution (https://github.com/polhenarejos/pico-fido2).
+# Copyright (c) 2025 Pol Henarejos.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, version 3.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+#
 
 cmake_minimum_required(VERSION 3.13)
 
+set(USB_VID 0x2E8A)
+set(USB_PID 0x10FE)
+
 if(ESP_PLATFORM)
-set(DEBUG_APDU 1)
-set(DENABLE_POWER_ON_RESET 0)
-set(EXTRA_COMPONENT_DIRS src/fido2 pico-keys-sdk/src)
-include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+    set(PICOKEYS_COMPONENTS fido)
+    include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 else()
+    if(NOT ENABLE_EMULATION)
+        set(PICO_USE_FASTEST_SUPPORTED_CLOCK 1)
+        include(pico_sdk_import.cmake)
+    endif()
 
-if(ENABLE_EMULATION)
-else()
-set(PICO_USE_FASTEST_SUPPORTED_CLOCK 1)
-include(pico_sdk_import.cmake)
+    project(pico_fido2 C CXX ASM)
+
+    set(CMAKE_C_STANDARD 11)
+    set(CMAKE_CXX_STANDARD 17)
+
+    add_executable(pico_fido2)
 endif()
 
-project(pico_fido2 C CXX ASM)
-
-set(CMAKE_C_STANDARD 11)
-set(CMAKE_CXX_STANDARD 17)
-
-add_executable(pico_fido2)
-endif()
+include(pico-keys-sdk/cmake/options.cmake)
 
 option(ENABLE_POWER_ON_RESET "Enable/disable power cycle on reset" ON)
-if(ENABLE_POWER_ON_RESET)
-    add_definitions(-DENABLE_POWER_ON_RESET=1)
-    message(STATUS "Power cycle on reset: \t enabled")
-else()
-    add_definitions(-DENABLE_POWER_ON_RESET=0)
-    message(STATUS "Power cycle on reset: \t disabled")
-endif(ENABLE_POWER_ON_RESET)
+configure_bool_option(
+    ENABLE_POWER_ON_RESET
+    ENABLE_POWER_ON_RESET
+    "Power cycle on reset: \t enabled"
+    "Power cycle on reset: \t disabled"
+)
 
 option(ENABLE_OATH_APP "Enable/disable OATH application" ON)
-if(ENABLE_OATH_APP)
-    add_definitions(-DENABLE_OATH_APP=1)
-    message(STATUS "OATH Application: \t\t enabled")
-else()
-    add_definitions(-DENABLE_OATH_APP=0)
-    message(STATUS "OATH Application: \t\t disabled")
-endif(ENABLE_OATH_APP)
+configure_bool_option(
+    ENABLE_OATH_APP
+    ENABLE_OATH_APP
+    "OATH Application: \t\t enabled"
+    "OATH Application: \t\t disabled"
+)
 
 option(ENABLE_OTP_APP "Enable/disable OTP application" ON)
-if(ENABLE_OTP_APP)
-    add_definitions(-DENABLE_OTP_APP=1)
-    message(STATUS "OTP Application: \t\t enabled")
-else()
-    add_definitions(-DENABLE_OTP_APP=0)
-    message(STATUS "OTP Application: \t\t disabled")
-endif(ENABLE_OTP_APP)
+configure_bool_option(
+    ENABLE_OTP_APP
+    ENABLE_OTP_APP
+    "OTP Application: \t\t enabled"
+    "OTP Application: \t\t disabled"
+)
+
+if(FORBID_DISABLE_AUV)
+    add_compile_definitions(FORBID_DISABLE_AUV=1)
+endif()
+if(DEFAULT_MCUV_NOT_REQUIRED)
+    add_compile_definitions(DEFAULT_MCUV_NOT_REQUIRED=1)
+endif()
+if(DEFAULT_PIN_POLICY)
+    add_compile_definitions(DEFAULT_PIN_POLICY=1)
+endif()
+if(MAX_PIN_RETRIES)
+    add_compile_definitions(MAX_PIN_RETRIES=${MAX_PIN_RETRIES})
+endif()
+if(FORCE_BUTTON_WAIT)
+    add_compile_definitions(FORCE_BUTTON_WAIT=1)
+endif()
 
 if(ENABLE_OTP_APP OR ENABLE_OATH_APP)
     set(USB_ITF_CCID 1)
@@ -73,16 +87,19 @@ else()
 endif()
 
 set(USB_ITF_HID 1)
-include(pico-keys-sdk/pico_keys_sdk_import.cmake)
+include(pico-keys-sdk/picokeys_sdk_import.cmake)
+SET_BUILD_NUMBER("${CMAKE_CURRENT_LIST_DIR}")
 
 if(NOT ESP_PLATFORM)
     set(SOURCES ${PICO_KEYS_SOURCES})
 endif()
 
-set(SOURCES ${SOURCES}
+list(APPEND SOURCES
         ${CMAKE_CURRENT_LIST_DIR}/src/fido2/files.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/fido.c
-        ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/kek.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/object_authorization.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/object_provider.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/resident_container.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/cmd_register.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/cmd_authenticate.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/cmd_version.c
@@ -90,6 +107,7 @@ set(SOURCES ${SOURCES}
         ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/cbor_reset.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/cbor_get_info.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/cbor_make_credential.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/event.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/known_apps.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/cbor_client_pin.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/credential.c
@@ -98,11 +116,18 @@ set(SOURCES ${SOURCES}
         ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/cbor_cred_mgmt.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/cbor_config.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/cbor_vendor.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/fido_vault.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/cbor_large_blobs.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/management.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/defs.c
+
         ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/openpgp/openpgp.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/openpgp/object_provider.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/openpgp/key_container.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/openpgp/openpgp_vault.c
+#        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/openpgp/files.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/openpgp/piv.c
+#        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/openpgp/management.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/openpgp/cmd_select.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/openpgp/cmd_get_data.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/openpgp/cmd_verify.c
@@ -120,67 +145,126 @@ set(SOURCES ${SOURCES}
         ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/openpgp/cmd_keypair_gen.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/openpgp/cmd_reset_retry.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/openpgp/do.c
-        )
-if (${ENABLE_OATH_APP})
-set(SOURCES ${SOURCES}
+#        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/openpgp/defs.c
+
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/piv/cmd_version.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/piv/cmd_select.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/piv/cmd_get_serial.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/piv/cmd_verify.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/piv/cmd_get_data.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/piv/cmd_get_metadata.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/piv/cmd_authenticate.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/piv/cmd_asym_keygen.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/piv/cmd_put_data.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/piv/cmd_set_mgmkey.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/piv/cmd_move_key.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/piv/cmd_change_pin.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/piv/cmd_reset_retry.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/piv/cmd_set_retries.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/piv/cmd_reset.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/piv/cmd_attestation.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/piv/cmd_import_asym.c
+)
+
+if(ENABLE_OATH_APP)
+    list(APPEND SOURCES
+        ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/oath_container.c
         ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/oath.c
-        )
-endif()
-if (${ENABLE_OTP_APP})
-set(SOURCES ${SOURCES}
-        ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/otp.c
-        )
+    )
 endif()
 
-SET_VERSION(ver_major ver_minor "${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/version.h" 1)
+if(ENABLE_OTP_APP)
+    list(APPEND SOURCES
+        ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/otp_container.c
+        ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/otp.c
+    )
+endif()
+
+SET_VERSION(ver_major ver_minor "${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido/version.h")
 if(ESP_PLATFORM)
     project(pico_fido2)
 endif()
+
 set(INCLUDES ${INCLUDES}
-        ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido
-        ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src
-        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/openpgp
-        ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src
-        )
+    ${CMAKE_CURRENT_LIST_DIR}/src/fido2
+    ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src
+    ${CMAKE_CURRENT_LIST_DIR}/pico-fido/src/fido
+    ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src
+    ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/openpgp
+    ${CMAKE_CURRENT_LIST_DIR}/pico-openpgp/src/piv
+)
+
 if(NOT ESP_PLATFORM)
-target_sources(pico_fido2 PUBLIC ${SOURCES})
-target_include_directories(pico_fido2 PUBLIC ${INCLUDES})
+    target_sources(pico_fido2 PUBLIC ${SOURCES})
+    target_include_directories(pico_fido2 PUBLIC ${INCLUDES})
 
-target_compile_options(pico_fido2 PUBLIC
-    -Wall
+    set(COMMON_COMPILE_OPTIONS
+        -Wall
     )
-if (NOT MSVC)
-target_compile_options(pico_fido2 PUBLIC
-    -Werror
+    target_compile_options(pico_fido2 PRIVATE ${COMMON_COMPILE_OPTIONS})
+
+    picokeys_apply_strict_flags(
+        SOURCES ${SOURCES}
+        FILTER_REGEX "/src/fido2/|/pico-fido/src/fido/|/pico-keys-sdk/src/|/pico-keys-sdk/config/|/pico-openpgp/src/openpgp/"
     )
 
-string(FIND ${CMAKE_C_COMPILER} ":" COMPILER_COLON)
-if (${COMPILER_COLON} GREATER_EQUAL 0)
-        target_compile_options(pico_fido2 PUBLIC
-        -Wno-error=use-after-free
-        )
-endif()
-endif(NOT MSVC)
-
-if(ENABLE_EMULATION)
     if(NOT MSVC)
-    target_compile_options(pico_fido2 PUBLIC
-            -fdata-sections
-            -ffunction-sections
+        string(FIND ${CMAKE_C_COMPILER} ":" COMPILER_COLON)
+        if(${COMPILER_COLON} GREATER_EQUAL 0)
+            target_compile_options(pico_fido2 PRIVATE
+                -Wno-error=use-after-free
             )
-    endif(NOT MSVC)
-    if(APPLE)
-    target_link_options(pico_fido2 PUBLIC
-            -Wl,-dead_strip
+        endif()
+    endif()
+
+    if(ENABLE_EMULATION)
+        if(NOT MSVC)
+            set(EMULATION_NON_MSVC_COMPILE_OPTIONS
+                -fdata-sections
+                -ffunction-sections
             )
+            target_compile_options(pico_fido2 PRIVATE ${EMULATION_NON_MSVC_COMPILE_OPTIONS})
+        endif()
+
+        if(APPLE)
+            set(EMULATION_APPLE_LINK_OPTIONS
+                -Wl,-dead_strip
+            )
+            target_link_options(pico_fido2 PRIVATE ${EMULATION_APPLE_LINK_OPTIONS})
+
+            if(DEBUG_APDU)
+                set(DEBUG_APDU_SANITIZER_OPTIONS
+                    -fsanitize=address
+                    -g
+                    -O1
+                    -fno-omit-frame-pointer
+                )
+                target_compile_options(pico_fido2 PRIVATE ${DEBUG_APDU_SANITIZER_OPTIONS})
+                target_link_options(pico_fido2 PRIVATE ${DEBUG_APDU_SANITIZER_OPTIONS})
+            endif()
+        else()
+            set(EMULATION_NON_APPLE_LINK_OPTIONS
+                -Wl,--gc-sections
+            )
+            target_link_options(pico_fido2 PRIVATE ${EMULATION_NON_APPLE_LINK_OPTIONS})
+        endif()
+
+        target_link_libraries(pico_fido2 PRIVATE pico_keys_sdk mbedtls pthread m)
     else()
-    target_link_options(pico_fido2 PUBLIC
-            -Wl,--gc-sections
-            )
-    endif (APPLE)
-    target_link_libraries(pico_fido2 PRIVATE pthread m)
-else()
-target_link_libraries(pico_fido2 PRIVATE pico_keys_sdk pico_stdlib pico_multicore hardware_flash hardware_sync hardware_adc pico_unique_id pico_aon_timer tinyusb_device tinyusb_board)
-pico_add_extra_outputs(${CMAKE_PROJECT_NAME})
-endif()
+        target_link_libraries(
+            pico_fido2
+            PRIVATE
+                picokeys_sdk
+                pico_stdlib
+                pico_multicore
+                hardware_flash
+                hardware_sync
+                hardware_adc
+                pico_unique_id
+                pico_aon_timer
+                tinyusb_device
+                tinyusb_board
+        )
+        pico_add_extra_outputs(${CMAKE_PROJECT_NAME})
+    endif()
 endif()
